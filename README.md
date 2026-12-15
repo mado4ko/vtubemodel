@@ -24,6 +24,18 @@ PenguTube.cmd
 | `layers*/` | Слои моделей аватара: основная, `psy`, `felt`, `feet` |
 | `StreamDeck-Icons/` | Иконки для страницы Stream Deck |
 | `studio/build_deck.py` | Генерирует ключ `studio/.deck-key` и профиль Stream Deck |
+| `rig-tools/` | Скрипты, которыми слои вырезались из арта и собирались риги PNGTuber Plus |
+
+## Как появились слои (rig-tools)
+
+До PenguTube аватар жил в PNGTuber Plus. Скрипты из `rig-tools/` остались рабочими и запускаются из любой папки:
+
+- `build_rig*.py` — режут исходные листы из `sources/` на слои и кладут их в `layers*/`;
+- `make_avatar*.py` — собирают из слоёв файл аватара `rigs/MEDOVUJ_rig_vN.save` (каждая сборка — новый номер);
+- `make_snow.py`, `remove_bg*.py` — снег и удаление фона.
+
+Нужны Python с `numpy`, `Pillow`, `opencv-python`, `scipy`. Папки `sources/` (исходный арт) и `rigs/` (готовые риги)
+в репозиторий не входят.
 
 ## Stream Deck
 
@@ -45,3 +57,4 @@ PenguTube.cmd
 ## Что не хранится в репозитории
 
 `studio/.deck-key`, `studio/settings.json`, `studio/presets.json` и файлы `*.streamDeckProfile` — они создаются локально.
+Также локальными остаются `rigs/`, `sources/`, `previews/` и `_trash/`.

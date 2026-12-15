@@ -1,6 +1,7 @@
 # Белый список: в репозиторий идёт только сам PenguTube.
-# Исходники арта, риги PNGTuber Plus и скрипты сборки остаются локально.
+# Риги (rigs/), исходный арт (sources/), превью и _trash остаются локально.
 /*
+!/rig-tools/
 !/.gitignore
 !/README.md
 !/PenguTube.cmd
