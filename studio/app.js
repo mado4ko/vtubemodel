@@ -4,7 +4,7 @@ async function post(route,data){
   const r=await fetch('/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
   if(!r.ok)throw Error(await r.text())
 }
-const stream=new EventSource('/events')
+const stream=new EventSource(overlay?'/events?obs':'/events')
 stream.addEventListener('blink',()=>{forcedBlinkUntil=performance.now()+180})
 stream.addEventListener('state',event=>{
   state=JSON.parse(event.data);clock=state.now-Date.now()

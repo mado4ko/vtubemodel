@@ -3,7 +3,8 @@ const {effects,alerts}=require('./events')
 const allEvents={...effects,...alerts},pendingAlerts=[]
 const port=Number(process.env.PENGU_PORT||17863), host='127.0.0.1:'+port
 const root=path.resolve(__dirname,'..'), config=path.join(__dirname,'settings.json')
-const clients=new Set(), queue=[], cooldown=new Map()
+const clients=new Set(), obsClients=new Set(), queue=[], cooldown=new Map()
+const outbox=[], seen=new Map()
 const defaults={model:'main',hat:'none',motion:90,gate:2,gain:6,tempo:100,blink:4,glance:true,gaze:'auto',autoBlink:true,
   viewers:false,delay:30,allowed:Object.keys(effects),auto:false,rate:10}
 const seconds=[5,10,15,30]
@@ -19,6 +20,14 @@ const presets=fs.existsSync(presetFile)?JSON.parse(fs.readFileSync(presetFile,'u
   [{hat:'prop'},{model:'duo',hat:'winter'},{model:'felt',motion:45,tempo:75},{model:'psy',motion:140,tempo:150}].map(visual)
 const models=['main','felt','psy','feet','duo'], hats=['none','prop','winter']
 let settings={...defaults},active=null,level=0,lastVoice=0,manual=false
+// Судьба заказов с сайта: queued, rejected, started, played, dropped. Уходят с ближайшим опросом
+function report(order,status,error){
+  if(!order)return
+  const e=error?{order,status,error}:{order,status}
+  seen.delete(order);seen.set(order,e)
+  if(seen.size>200)seen.delete(seen.keys().next().value)
+  outbox.push(e);if(outbox.length>200)outbox.shift()
+}
 function update(p){
   for(const [k,v] of Object.entries(defaults)){
     const x=p[k]
@@ -33,8 +42,9 @@ function update(p){
     }
     settings[k]=x
   }
-  for(let i=queue.length-1;i>=0;i--)if(!settings.viewers||!settings.allowed.includes(queue[i].id))queue.splice(i,1)
-  if(active?.viewer&&(!settings.viewers||!settings.allowed.includes(active.id)))active=null
+  for(let i=queue.length-1;i>=0;i--)if(!settings.viewers||!settings.allowed.includes(queue[i].id))
+    report(queue.splice(i,1)[0].order,'dropped','Реакция выключена')
+  if(active?.viewer&&(!settings.viewers||!settings.allowed.includes(active.id))){report(active.order,'dropped','Реакция выключена');active=null}
 }
 if(fs.existsSync(config))update(JSON.parse(fs.readFileSync(config,'utf8')))
 function emit(name,data,targets=clients){
@@ -42,16 +52,17 @@ function emit(name,data,targets=clients){
   for(const c of targets)c.write(msg)
 }
 function sync(targets){emit('state',{settings,active,queue,pendingAlerts,now:Date.now(),manual,bridge,presets,seconds},targets)}
-function play(id,viewer=false,duration=allEvents[id]?.[1]*1000){
+function play(id,viewer=false,duration=allEvents[id]?.[1]*1000,item){
   if(!Object.hasOwn(allEvents,id))return false
   if(active&&Object.hasOwn(alerts,active.id)&&Object.hasOwn(alerts,id)){
     if(pendingAlerts.length>=8)return false
     pendingAlerts.push(id);sync();return true
   }
-  active={id,start:Date.now(),duration,viewer}
+  report(active?.order,'dropped','Прервано другой реакцией')
+  active={id,start:Date.now(),duration,viewer,order:item?.order,user:item?.user}
   sync();return true
 }
-function enqueue(id,user,secondsRequested,quote){
+function enqueue(id,user,secondsRequested,quote,site){
   const now=Date.now()
   if(secondsRequested!==undefined&&!seconds.includes(secondsRequested))return 'Недоступная длительность'
   if(quote!==undefined&&quote!==secondsRequested*settings.rate)return 'Цена изменилась. Выбери реакцию ещё раз'
@@ -60,18 +71,19 @@ function enqueue(id,user,secondsRequested,quote){
   if(queue.length>=4)return 'Очередь заполнена'
   cooldown.set(user,now+settings.delay*1000)
   const duration=(secondsRequested??effects[id][1])*1000
-  queue.push({id,duration,until:now+150000});sync();return ''
+  queue.push({id,duration,until:now+150000,order:site?.order,user:site?.user});sync();return ''
 }
 let nextAuto=Date.now()+45000, pause=0
 setInterval(()=>{
   const now=Date.now()
   if(level&&now-lastVoice>350){level=0;emit('voice',0)}
-  if(active&&now>=active.start+active.duration){active=null;pause=now+600;sync()}
-  while(queue[0]?.until<now){queue.shift();sync()}
+  if(active&&now>=active.start+active.duration){report(active.order,'played');active=null;pause=now+600;sync()}
+  while(queue[0]?.until<now){report(queue.shift().order,'dropped','Истекло время ожидания');sync()}
   if(!active&&pendingAlerts.length)play(pendingAlerts.shift())
   if(!active&&now>=pause&&queue.length){
     const item=queue.shift()
-    play(item.id,true,item.duration)
+    if(play(item.id,true,item.duration,item))report(item.order,'started')
+    else report(item.order,'dropped','Реакция недоступна')
   }
   if(now>nextAuto&&settings.auto&&!active&&!queue.length&&level===0&&!manual){
     play(['stare','sleep','tiny'][Math.floor(Math.random()*3)])
@@ -81,27 +93,60 @@ setInterval(()=>{
 setInterval(()=>{for(const [u,end] of cooldown)if(end<Date.now())cooldown.delete(u);emit('ping',0)},15000)
 
 const remote=process.env.PENGU_PULL, key=process.env.PENGU_KEY
+const reasons={viewers_off:'реакции выключены',no_reactions:'нет реакций',no_obs:'нет OBS',queue_full:'очередь полна'}
+function intake(){
+  return !settings.viewers?'viewers_off':!settings.allowed.length?'no_reactions':!obsClients.size?'no_obs':queue.length>=4?'queue_full':null
+}
+function heartbeat(){
+  const reason=intake()
+  return {v:1,online:true,accepting:!reason,reason,obs:obsClients.size>0,allowed:settings.allowed,delay:settings.delay,
+    pricing:pricing(),queued:queue.length,maxQueue:4,effects,
+    playing:active&&{id:active.id,order:active.order,user:active.user,left:Math.max(0,active.start+active.duration-Date.now())},
+    events:outbox.slice()}
+}
 let bridge=remote&&key?'Ожидание':'Локальный режим',busy=false
-if(remote&&key){
-  const url=new URL(remote)
+const url=remote&&key?new URL(remote):null
+const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'}
+if(url){
   if(url.protocol!=='https:'&&url.hostname!=='127.0.0.1')throw Error('Use HTTPS')
   setInterval(async()=>{
-    if(!settings.viewers||busy||queue.length>=4||!clients.size)return
+    if(busy||closing)return
     busy=true
-    const old=bridge
+    const old=bridge, body=heartbeat(), sent=body.events.length
     try{
-      const r=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(4000),
-        headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-        body:JSON.stringify({allowed:settings.allowed,delay:settings.delay,pricing:pricing()})})
+      const r=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(4000),headers,body:JSON.stringify(body)})
       if(!r.ok)throw Error()
-      bridge='Сайт подключён'
+      outbox.splice(0,sent)
       if(r.status===200){
-        const {animation,user,seconds,price}=await r.json()
-        if(typeof user==='string')enqueue(animation,'site:'+user,seconds,price)
+        const o=await r.json()
+        if(typeof o.order==='string'&&o.order&&o.order.length<=64){
+          if(seen.has(o.order)){outbox.push(seen.get(o.order))}
+          else{
+            const error=typeof o.user!=='string'?'Нет ника':enqueue(o.animation,'site:'+o.user,o.seconds,o.price,{order:o.order,user:o.user.slice(0,40)})
+            report(o.order,error?'rejected':'queued',error)
+          }
+        }else if(typeof o.user==='string')enqueue(o.animation,'site:'+o.user,o.seconds,o.price)
       }
-    }catch{bridge='Сайт недоступен'}finally{busy=false;if(old!==bridge)sync()}
+      const reason=intake()
+      bridge='Сайт подключён · '+(reason?'приём закрыт: '+reasons[reason]:'приём открыт')+(outbox.length?' · не отправлено событий: '+outbox.length:'')
+    }catch{bridge='Сайт недоступен'+(outbox.length?' · не отправлено событий: '+outbox.length:'')}
+    finally{busy=false;if(old!==bridge)sync()}
   },1300)
 }
+// При закрытии студии сразу говорим сайту «оффлайн», чтобы он закрыл покупки и вернул Медосы за очередь
+let closing=false
+async function shutdown(){
+  if(closing)return
+  closing=true
+  if(url){
+    for(const item of queue)report(item.order,'dropped','Студия закрыта')
+    report(active?.order,'dropped','Студия закрыта')
+    try{await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(1500),headers,
+      body:JSON.stringify({v:1,online:false,events:outbox})})}catch{}
+  }
+  process.exit(0)
+}
+for(const sig of ['SIGINT','SIGTERM','SIGHUP','SIGBREAK'])try{process.on(sig,shutdown)}catch{}
 const files=['index.html','app.js','events.js','expressions.js','render.js','style.css','viewer.html','viewer.js']
 http.createServer(async(req,res)=>{
   function send(status,body=''){res.writeHead(status,{'Content-Type':'text/plain;charset=utf-8'});res.end(body)}
@@ -127,7 +172,9 @@ http.createServer(async(req,res)=>{
     }
     if(route==='events'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'})
-      clients.add(res);sync([res]);emit('voice',level,[res]);res.on('close',()=>clients.delete(res));return
+      const obs=new URLSearchParams(req.url.split('?')[1]||'').has('obs')
+      clients.add(res);if(obs)obsClients.add(res);sync([res]);emit('voice',level,[res])
+      res.on('close',()=>{clients.delete(res);obsClients.delete(res)});return
     }
     const png=/^layers(_psy|_felt|_feet)?\/[a-z0-9_]+\.png$/.test(route)
     if(!png&&!files.includes(route))return send(404)
@@ -163,7 +210,7 @@ http.createServer(async(req,res)=>{
     }else if(action==='settings'){
       update(p);fs.writeFileSync(config,JSON.stringify(settings,null,2));sync()
     }else if(action==='play'){if(typeof p.id!=='string'||!play(p.id))return send(400)}
-    else if(action==='stop'){active=null;queue.length=0;pendingAlerts.length=0;manual=false;nextAuto=Date.now()+45000;sync()}
+    else if(action==='stop'){for(const item of queue)report(item.order,'dropped','Стример остановил реакции');report(active?.order,'dropped','Стример остановил реакции');active=null;queue.length=0;pendingAlerts.length=0;manual=false;nextAuto=Date.now()+45000;sync()}
     else if(route==='demo'){manual=!!p.on;sync()}
     else if(route==='api/viewer/animation'){
       const error=enqueue(p.animation,'test',p.seconds,p.price)

@@ -47,12 +47,33 @@ PenguTube.cmd
 
 Студия сама опрашивает сайт, входящих подключений не требуется. Задайте переменные окружения:
 
-- `PENGU_PULL` — HTTPS-адрес эндпоинта на сайте;
-- `PENGU_KEY` — общий секретный ключ.
+- `PENGU_PULL` — HTTPS-адрес эндпоинта на сайте (для medovuj.online: `https://medovuj.online/api/avatar/pull`);
+- `PENGU_KEY` — общий секретный ключ (на сайте это `AVATAR_KEY`).
 
-Раз в 1,3 с студия шлёт `POST` с заголовком `Authorization: Bearer <ключ>` и телом `{allowed, delay, pricing}`.
-Сайт отвечает `204`, если заказов нет, или `200` с `{"animation", "user", "seconds", "price"}`,
-где `price = seconds × pricing.rate`, а `seconds` — одно из `pricing.seconds`.
+Задавайте их как переменные окружения пользователя Windows, например в `cmd`:
+
+```
+setx PENGU_PULL "https://medovuj.online/api/avatar/pull"
+setx PENGU_KEY "<ключ>"
+```
+
+После `setx` откройте новое окно консоли. **Не вписывайте ключ в `PenguTube.cmd` и другие файлы репозитория**: репозиторий
+публичный, ключ из коммита увидят все.
+
+Раз в 1,3 с студия шлёт `POST` с заголовком `Authorization: Bearer <ключ>`. Опрос идёт всегда, пока студия запущена:
+это сердцебиение, по нему сайт понимает, что аватар в эфире, и закрывает покупки, если опросов нет дольше 5 с.
+
+Тело запроса: `{v:1, online:true, accepting, reason, obs, allowed, delay, pricing, queued, maxQueue, playing, effects, events}`.
+
+- `accepting:false` с причиной `reason`: `viewers_off` (реакции выключены), `no_reactions`, `no_obs` (не открыт источник `?obs`), `queue_full`.
+- `events` — судьба заказов: `queued`, `rejected` (с `error`), `started`, `played`, `dropped` (с `error`: «Стоп», истекло ожидание,
+  реакцию выключили, студию закрыли). Событие удаляется из буфера только после ответа сайта `200`/`204`, иначе уходит повторно.
+- При закрытии студии (Ctrl+C, закрытие окна) уходит `{v:1, online:false, events}` — сайт сразу закрывает покупки и возвращает валюту за очередь.
+
+Сайт отвечает `204`, если заказов нет, или `200` с `{"order", "animation", "user", "seconds", "price"}`,
+где `price = seconds × pricing.rate`, а `seconds` — одно из `pricing.seconds`. Повторно присланный `order` второй раз не играет.
+
+В студии рядом с «Принимать реакции» видно состояние связи: «Сайт подключён · приём открыт» или причину, почему закрыт.
 
 ## Что не хранится в репозитории
 
