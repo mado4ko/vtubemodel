@@ -1,0 +1,19 @@
+# Белый список: в репозиторий идёт только сам PenguTube.
+# Исходники арта, риги PNGTuber Plus и скрипты сборки остаются локально.
+/*
+!/.gitignore
+!/README.md
+!/PenguTube.cmd
+!/studio/
+!/layers/
+!/layers_psy/
+!/layers_felt/
+!/layers_feet/
+!/StreamDeck-Icons/
+
+# Секреты и локальное состояние
+/studio/.deck-key
+/studio/settings.json
+/studio/presets.json
+*.streamDeckProfile
+__pycache__/

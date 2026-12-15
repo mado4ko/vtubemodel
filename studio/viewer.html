@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PenguTube · Тест зрителя</title>
+<link rel="stylesheet" href="style.css">
+<main class="viewer">
+  <header><b><i>✦</i> PenguTube</b><span>Тест зрителя</span></header>
+  <article>
+    <h2>Выбери реакцию для стрима</h2>
+    <select id="duration" aria-label="Длительность и стоимость"></select>
+    <small>Тестовый режим · монеты не списываются</small>
+    <p id="status">Подключение…</p>
+    <div id="buttons"></div>
+    <p id="message" role="status"></p>
+    <small id="info"></small>
+  </article>
+  <small>Локальная проверка на компьютере стримера. Все вкладки используют одну паузу между реакциями.</small>
+</main>
+<script src="events.js"></script>
+<script src="viewer.js"></script>
+</html>

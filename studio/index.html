@@ -1,0 +1,39 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PenguTube · Studio</title><link rel="stylesheet" href="style.css">
+<script>if(location.search.includes('obs'))document.documentElement.className='obs'</script>
+<header><b><i>✦</i> PenguTube</b><span id="live">Подключение…</span><button id="copy">Копировать URL для OBS</button></header>
+<main><section><div class="stage"><canvas width="1024" height="1024"></canvas><span id="badge">В эфире</span><button id="back" title="Фон предпросмотра">◐</button></div>
+<article><div class="row"><button id="mic" class="primary">Включить микрофон</button><button id="demo">Тест речи</button></div>
+<meter max="1" value="0"></meter><small id="audio">Микрофон выключен</small><select id="device" hidden></select>
+</article>
+<article id="eyePanel">
+<div class="row"><h2>Глаза</h2><button id="blinkNow">Моргнуть · B</button></div>
+<div id="gaze" role="group" aria-label="Направление взгляда">
+<button data-mode="auto">Авто <kbd>Q</kbd></button>
+<button data-mode="left">← Влево <kbd>A</kbd></button>
+<button data-mode="open">Прямо <kbd>S</kbd></button>
+<button data-mode="right">Вправо → <kbd>D</kbd></button>
+<button data-mode="closed">Закрыть <kbd>F</kbd></button>
+</div>
+<label><input type="checkbox" id="autoBlink"> Моргать автоматически</label>
+<div id="blinkRange"></div>
+<label><input type="checkbox" id="glance"> Иногда смотреть в сторону в режиме «Авто»</label>
+<small id="eyeHint"></small>
+</article>
+<article><h2>Пресеты Stream Deck</h2>
+<small>Выбери модель, шапку, взгляд и движение. Сохрани их в одну из четырёх кнопок.</small>
+<div id="slots"></div><small id="saved" role="status"></small></article></section>
+<section><article><div class="row"><h2>Реакции</h2><button id="stop">Стоп · Esc</button></div>
+<div id="thanks"><button id="donation">✦ Донат · 6 с</button><button id="subscription">♛ Платная подписка · 7 с</button></div>
+<small id="supportLine"></small><div id="buttons"></div><small id="line"></small></article>
+<article><h2>Персонаж</h2><div class="row">
+<select id="model"><option value="main">Медовый</option><option value="felt">Игрушка</option><option value="psy">Кислотный</option><option value="feet">Ножки</option><option value="duo">Дуэт</option></select>
+<select id="hat"><option value="none">Без шапки</option><option value="prop">Пропеллер</option><option value="winter">Новый год</option></select></div>
+<div id="ranges"></div>
+<label><input type="checkbox" id="auto"> Случайные реакции в тишине</label></article>
+<article><div class="row"><h2>Зрители</h2><a href="viewer.html" target="_blank">Тест зрителя ↗</a></div>
+<label><input type="checkbox" id="viewers"> Принимать реакции</label><small id="bridge"></small>
+<label>Монет за секунду <input id="rate" type="number" min="1" max="1000" step="1"></label>
+<small id="prices"></small><small>Тест без списания монет. Кнопки стримера бесплатны.</small>
+<div id="delaybox"></div><div id="allow"></div></article></section></main>
+<script src="events.js"></script><script src="app.js"></script><script src="expressions.js"></script><script src="render.js"></script></html>
